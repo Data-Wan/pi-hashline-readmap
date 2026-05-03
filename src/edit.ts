@@ -481,10 +481,8 @@ export function registerEditTool(
 			}
 
 			// Handle replace_symbol edits (AST-based deterministic merge)
-			let hadSymbolEdits = false;
 			for (const s of symbolEdits) {
 				const { symbol, replacement } = s.replace_symbol;
-				hadSymbolEdits = true;
 				const fileMap = await getOrGenerateMap(absolutePath);
 				if (!fileMap) {
 					const message = `Cannot generate AST map for ${path} — file was NOT modified. replace_symbol requires a supported language. Supported: Java, TypeScript/JavaScript, Python, Rust, Go, C/C++, Clojure, Swift, SQL, JSON, YAML, TOML, CSV, Markdown, Shell. Use read(${JSON.stringify(path)}) and edit with hashline anchors for other languages.`;
@@ -630,34 +628,31 @@ export function registerEditTool(
 				result = [...before, ...mergedLines, ...afterB].join("\n");
 			}
 
-			// Post-merge syntax validation for replace_symbol edits
 			// Post-merge syntax validation: BLOCK write if syntax errors found
-			if (hadSymbolEdits) {
-				const langInfo = detectLanguage(absolutePath);
-				if (langInfo) {
-					const syntaxErrors = checkSyntaxErrors(result, langInfo.id);
-					if (syntaxErrors && syntaxErrors.length > 0) {
-						const lines = syntaxErrors
-							.slice(0, 3)
-							.map((e) => `Line ${e.line}: possible syntax error`);
-						if (syntaxErrors.length > 3)
-							lines.push(`...and ${syntaxErrors.length - 3} more`);
-						const message = `replace_symbol produced code with syntax errors in ${path}. File was NOT modified.\n${lines.join("\n")}\nVerify the replacement includes the full symbol (signature + body + closing brace).`;
-						return {
-							content: [{ type: "text", text: message }],
-							isError: true,
-							details: {
-								diff: "",
-								firstChangedLine: undefined,
-								ptcValue: {
-									tool: "edit",
-									ok: false,
-									path: absolutePath,
-									error: buildPtcError("syntax-error-after-merge", message),
-								},
-							} as EditToolDetails & { ptcValue: any },
-						};
-					}
+			const langInfo = detectLanguage(absolutePath);
+			if (langInfo) {
+				const syntaxErrors = checkSyntaxErrors(result, langInfo.id);
+				if (syntaxErrors && syntaxErrors.length > 0) {
+					const lines = syntaxErrors
+						.slice(0, 3)
+						.map((e) => `Line ${e.line}: possible syntax error`);
+					if (syntaxErrors.length > 3)
+						lines.push(`...and ${syntaxErrors.length - 3} more`);
+					const message = `Edit produced code with syntax errors in ${path}. File was NOT modified.\n${lines.join("\n")}\nVerify the replacement includes the full symbol (signature + body + closing brace).`;
+					return {
+						content: [{ type: "text", text: message }],
+						isError: true,
+						details: {
+							diff: "",
+							firstChangedLine: undefined,
+							ptcValue: {
+								tool: "edit",
+								ok: false,
+								path: absolutePath,
+								error: buildPtcError("syntax-error-after-merge", message),
+							},
+						} as EditToolDetails & { ptcValue: any },
+					};
 				}
 			}
 			if (originalNormalized === result) {
